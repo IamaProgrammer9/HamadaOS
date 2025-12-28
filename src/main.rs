@@ -7,6 +7,8 @@
 #![reexport_test_harness_main = "test_main"]
 #![feature(abi_x86_interrupt)]
 
+use bootloader::{BootInfo, entry_point};
+
 use core::panic::PanicInfo;
 
 use hamada_os::vga_buffer::WRITER;
@@ -17,9 +19,7 @@ mod colors;
 
 #[no_mangle]
 pub extern "C" fn _start() -> ! {
-    println!("I like bananas!");
-    let pos = WRITER.lock().row_position;
-    println!("Current row: {}", pos);
+    println!("Welcome to HamadaOS!");
 
     #[cfg(test)]
     test_main();
@@ -34,7 +34,6 @@ pub extern "C" fn _start() -> ! {
 fn panic(info: &PanicInfo) -> ! {
     println!("{}", info);
     hamada_os::hlt_loop();
-    loop {}
 }
 
 #[cfg(test)]
