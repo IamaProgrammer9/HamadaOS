@@ -1,0 +1,30 @@
+Date : 2025-12-27 07:35:53
+Directory : /Users/omarmohamed/Documents/Coding Projects/hamada_os/src
+Total : 6 files,  282 codes, 15 comments, 52 blanks, all 349 lines
+
+Languages
++----------+------------+------------+------------+------------+------------+
+| language | files      | code       | comment    | blank      | total      |
++----------+------------+------------+------------+------------+------------+
+| Rust     |          6 |        282 |         15 |         52 |        349 |
++----------+------------+------------+------------+------------+------------+
+
+Directories
++--------------------------------------------------------------------------+------------+------------+------------+------------+------------+
+| path                                                                     | files      | code       | comment    | blank      | total      |
++--------------------------------------------------------------------------+------------+------------+------------+------------+------------+
+| .                                                                        |          6 |        282 |         15 |         52 |        349 |
++--------------------------------------------------------------------------+------------+------------+------------+------------+------------+
+
+Files
++--------------------------------------------------------------------------+----------+------------+------------+------------+------------+
+| filename                                                                 | language | code       | comment    | blank      | total      |
++--------------------------------------------------------------------------+----------+------------+------------+------------+------------+
+| /Users/omarmohamed/Documents/Coding Projects/hamada_os/src/colors.rs     | Rust     |         20 |          1 |          2 |         23 |
+| /Users/omarmohamed/Documents/Coding Projects/hamada_os/src/interrupts.rs | Rust     |         22 |          1 |          6 |         29 |
+| /Users/omarmohamed/Documents/Coding Projects/hamada_os/src/lib.rs        | Rust     |         65 |          1 |         12 |         78 |
+| /Users/omarmohamed/Documents/Coding Projects/hamada_os/src/main.rs       | Rust     |         42 |          4 |         11 |         57 |
+| /Users/omarmohamed/Documents/Coding Projects/hamada_os/src/serial.rs     | Rust     |         28 |          2 |          5 |         35 |
+| /Users/omarmohamed/Documents/Coding Projects/hamada_os/src/vga_buffer.rs | Rust     |        105 |          6 |         16 |        127 |
+| Total                                                                    |          |        282 |         15 |         52 |        349 |
++--------------------------------------------------------------------------+----------+------------+------------+------------+------------+

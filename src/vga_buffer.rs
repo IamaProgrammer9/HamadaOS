@@ -1,43 +1,74 @@
-use crate::colors;
+#![allow(dead_code)]
+
 use core::fmt;
+use lazy_static::lazy_static;
+use spin::Mutex;
+use volatile::Volatile;
 
 const VGA_BUFFER: *mut u8 = 0xb8000 as *mut u8;
 const BUFFER_HEIGHT: usize = 25;
 const BUFFER_WIDTH: usize = 80;
 
-// Keep your existing functions
-pub fn write_char(character: u8, color: u8, position: usize) {
-    unsafe {
-        let offset = position * 2;
-        *VGA_BUFFER.add(offset) = character;
-        *VGA_BUFFER.add(offset + 1) = color;
+// Define Buffer and ScreenChar structs
+#[repr(transparent)]
+pub struct Buffer {
+    pub chars: [[Volatile<ScreenChar>; BUFFER_WIDTH]; BUFFER_HEIGHT],
+}
+
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ScreenChar {
+    pub ascii_character: u8,
+    pub color_code: ColorCode,
+}
+
+#[repr(transparent)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ColorCode(u8);
+
+impl ColorCode {
+    pub fn new(foreground: Color, background: Color) -> ColorCode {
+        ColorCode((background as u8) << 4 | (foreground as u8))
     }
 }
 
-pub fn write_string(text: &str, color: u8, row: usize, col: usize) {
-    let position = row * 80 + col;
-    for (i, byte) in text.bytes().enumerate() {
-        write_char(byte, color, position + i);
-    }
+#[allow(dead_code)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(u8)]
+pub enum Color {
+    Black = 0,
+    Blue = 1,
+    Green = 2,
+    Cyan = 3,
+    Red = 4,
+    Magenta = 5,
+    Brown = 6,
+    LightGray = 7,
+    DarkGray = 8,
+    LightBlue = 9,
+    LightGreen = 10,
+    LightCyan = 11,
+    LightRed = 12,
+    Pink = 13,
+    Yellow = 14,
+    White = 15,
 }
 
-pub fn clear_screen(color: u8) {
-    for i in 0..(80 * 25) {
-        write_char(b' ', color, i);
-    }
+// Writer struct with lazy_static and Mutex
+lazy_static! {
+    pub static ref WRITER: Mutex<Writer> = Mutex::new(Writer {
+        column_position: 0,
+        row_position: 0,
+        color_code: ColorCode::new(Color::White, Color::Black),
+        buffer: unsafe { &mut *(0xb8000 as *mut Buffer) },
+    });
 }
-
-// NEW: Add a Writer struct for println
-static mut WRITER: Writer = Writer {
-    column_position: 0,
-    row_position: 0,
-    color_code: 0x0F, // White on black
-};
 
 pub struct Writer {
-    column_position: usize,
-    row_position: usize,
-    color_code: u8,
+    pub column_position: usize,
+    pub row_position: usize,
+    pub color_code: ColorCode,
+    pub buffer: &'static mut Buffer,
 }
 
 impl Writer {
@@ -49,8 +80,13 @@ impl Writer {
                     self.new_line();
                 }
 
-                let position = self.row_position * BUFFER_WIDTH + self.column_position;
-                write_char(byte, self.color_code, position);
+                let row = self.row_position;
+                let col = self.column_position;
+
+                self.buffer.chars[row][col].write(ScreenChar {
+                    ascii_character: byte,
+                    color_code: self.color_code,
+                });
                 self.column_position += 1;
             }
         }
@@ -65,33 +101,36 @@ impl Writer {
         }
     }
 
-    fn new_line(&mut self) {
-        self.column_position = 0;
+    pub fn new_line(&mut self) {
         if self.row_position < BUFFER_HEIGHT - 1 {
             self.row_position += 1;
         } else {
             self.scroll();
         }
+
+        self.column_position = 0;
+        self.clear_row(self.row_position); // 🔥 IMPORTANT
     }
 
     fn scroll(&mut self) {
-        // Move all lines up by one
         for row in 1..BUFFER_HEIGHT {
             for col in 0..BUFFER_WIDTH {
-                let position = row * BUFFER_WIDTH + col;
-                let prev_position = (row - 1) * BUFFER_WIDTH + col;
-                unsafe {
-                    let src_offset = position * 2;
-                    let dst_offset = prev_position * 2;
-                    *VGA_BUFFER.add(dst_offset) = *VGA_BUFFER.add(src_offset);
-                    *VGA_BUFFER.add(dst_offset + 1) = *VGA_BUFFER.add(src_offset + 1);
-                }
+                let character = self.buffer.chars[row][col].read();
+                self.buffer.chars[row - 1][col].write(character);
             }
         }
-        // Clear the last row
+
+        self.clear_row(BUFFER_HEIGHT - 1);
+        self.row_position = BUFFER_HEIGHT - 1; // 🔥 REQUIRED
+    }
+
+    fn clear_row(&mut self, row: usize) {
+        let blank = ScreenChar {
+            ascii_character: b' ',
+            color_code: self.color_code,
+        };
         for col in 0..BUFFER_WIDTH {
-            let position = (BUFFER_HEIGHT - 1) * BUFFER_WIDTH + col;
-            write_char(b' ', self.color_code, position);
+            self.buffer.chars[row][col].write(blank);
         }
     }
 }
@@ -103,15 +142,32 @@ impl fmt::Write for Writer {
     }
 }
 
-// Public print function
+#[doc(hidden)]
 pub fn _print(args: fmt::Arguments) {
     use core::fmt::Write;
-    unsafe {
-        WRITER.write_fmt(args).unwrap();
-    }
+    use x86_64::instructions::interrupts;
+
+    interrupts::without_interrupts(|| {
+        WRITER.lock().write_fmt(args).unwrap();
+    });
 }
 
-// Macros for easy printing
+#[test_case]
+fn test_println_output() {
+    use core::fmt::Write;
+    use x86_64::instructions::interrupts;
+
+    let s = "Some test string that fits on a single line";
+    interrupts::without_interrupts(|| {
+        let mut writer = WRITER.lock();
+        writeln!(writer, "\n{}", s).expect("writeln failed");
+        for (i, c) in s.chars().enumerate() {
+            let screen_char = writer.buffer.chars[BUFFER_HEIGHT - 2][i].read();
+            assert_eq!(char::from(screen_char.ascii_character), c);
+        }
+    });
+}
+
 #[macro_export]
 macro_rules! print {
     ($($arg:tt)*) => ($crate::vga_buffer::_print(format_args!($($arg)*)));
